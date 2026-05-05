@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Navy Quiz Pro</title>
+
+<style>
+body {
+  margin:0;
+  font-family:'Segoe UI',sans-serif;
+  background:linear-gradient(-45deg,#0f2027,#203a43,#2c5364,#1c92d2);
+  background-size:400% 400%;
+  animation:gradient 10s ease infinite;
+  color:white;
+}
+@keyframes gradient {
+  0%{background-position:0% 50%;}
+  50%{background-position:100% 50%;}
+  100%{background-position:0% 50%;}
+}
+
+.center { text-align:center; margin-top:40px; }
+
+.card {
+  background:rgba(255,255,255,0.1);
+  backdrop-filter:blur(12px);
+  border-radius:15px;
+  padding:20px;
+  margin:15px auto;
+  width:90%;
+}
+
+button {
+  padding:12px 20px;
+  margin:10px;
+  border:none;
+  border-radius:8px;
+  background:linear-gradient(45deg,#ff8c00,#ff2e63);
+  color:white;
+  cursor:pointer;
+}
+
+.header {
+  display:flex;
+  justify-content:space-between;
+  padding:10px 20px;
+  background:rgba(0,0,0,0.4);
+}
+
+.options label {
+  display:block;
+  padding:10px;
+  margin:5px 0;
+  border-radius:8px;
+}
+.options label:hover {
+  background:rgba(255,255,255,0.2);
+}
+
+.correct {color:#00ff9d;}
+.wrong {color:#ff4d4d;}
+</style>
+</head>
+
+<body>
+
+<div id="home" class="center">
+  <h1>🚀 Navy Quiz</h1>
+  <button onclick="showLang()">Start Quiz</button>
+</div>
+
+<div id="langScreen" class="center" style="display:none;">
+  <h2>Select Language</h2>
+  <button onclick="setLang('en')">English</button>
+  <button onclick="setLang('hi')">Hindi</button>
+</div>
+
+<div id="quizScreen" style="display:none;">
+  <div class="header">
+    <div>⏱ <span id="timer">30:00</span></div>
+    <div>📊 <span id="attempt">0</span>/50</div>
+    <div>📄 Q <span id="qno">1</span></div>
+  </div>
+
+  <div class="card">
+    <h2 id="qText"></h2>
+    <div id="opts" class="options"></div>
+
+    <div class="center">
+      <button onclick="prev()">Back</button>
+      <button onclick="next()">Next</button>
+      <button onclick="submitQuiz()">Submit</button>
+    </div>
+  </div>
+</div>
+
+<script>
+
+// ================= SETTINGS =================
+let total=50,current=0,answers=[],lang="en",timerInterval;
+let usedSet=new Set();
+
+// ================= TOPICS =================
+let topics=["Math","Percent","Time","Series","Reason"];
+
+// ================= ADAPTIVE =================
+let stats=JSON.parse(localStorage.getItem("stats")||"{}");
+topics.forEach(t=>{
+ if(!stats[t]) stats[t]={c:0,w:0};
+});
+
+// ================= HELPERS =================
+function rand(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
+
+function weakTopic(){
+ let w=topics[0],min=999;
+ topics.forEach(t=>{
+   let s=stats[t].c-stats[t].w;
+   if(s<min){min=s;w=t;}
+ });
+ return w;
+}
+
+function pickTopic(){
+ return Math.random()<0.6?weakTopic():topics[rand(0,topics.length-1)];
+}
+
+// ================= GENERATE =================
+function generateQ(){
+
+ let t=pickTopic(),q;
+
+ if(t=="Math"){
+  let a=rand(10,100),b=rand(10,100);
+  q={en:`${a}+${b}?`,hi:`${a}+${b}?`,opt:[a+b,a+b+2,a+b-2,a+b+5],ans:0};
+ }
+
+ else if(t=="Percent"){
+  let p=[10,20,25,50][rand(0,3)],n=rand(100,500),a=(p/100)*n;
+  q={en:`${p}% of ${n}?`,hi:`${n} ka ${p}%?`,opt:[a,a+5,a-5,a+10],ans:0};
+ }
+
+ else if(t=="Time"){
+  let d=rand(50,200),ti=rand(1,5),sp=d/ti;
+  q={en:`${d}km in ${ti}hr speed?`,hi:`${d}km ${ti}hr speed?`,opt:[sp,sp+5,sp-2,sp+10],ans:0};
+ }
+
+ else if(t=="Series"){
+  let s=rand(2,5);
+  q={en:`${s},${s*2},${s*4},?`,hi:`${s},${s*2},${s*4},?`,opt:[s*8,s*6,s*5,s*7],ans:0};
+ }
+
+ else{
+  let n=rand(1,20);
+  q={en:`A=1,B=2 value of ${n}?`,hi:`A=1,B=2 ${n}?`,opt:[n,n+1,n+2,n+3],ans:0};
+ }
+
+ q.id=q.en;
+ q.topic=t;
+
+ return q;
+}
+
+// ================= UNIQUE =================
+function getUnique(){
+ let q;
+ do{ q=generateQ(); }
+ while(usedSet.has(q.id));
+
+ usedSet.add(q.id);
+ return q;
+}
+
+function generateQuiz(){
+ let quiz=[];
+ for(let i=0;i<50;i++){
+  quiz.push(getUnique());
+ }
+ return quiz;
+}
+
+// ================= SHUFFLE =================
+function shuffle(q){
+ let c=q.opt[q.ans];
+ let s=q.opt.sort(()=>Math.random()-0.5);
+ return {...q,opt:s,ans:s.indexOf(c)};
+}
+
+// ================= NAV =================
+function showLang(){
+ home.style.display="none";
+ langScreen.style.display="block";
+}
+function setLang(l){
+ lang=l;
+ langScreen.style.display="none";
+ startQuiz();
+}
+
+// ================= START =================
+let questions=[];
+function startQuiz(){
+ answers=new Array(total).fill(null);
+ current=0;
+ usedSet.clear();
+
+ questions=generateQuiz();
+
+ quizScreen.style.display="block";
+ loadQ();update();timer();
+}
+
+// ================= LOAD =================
+function loadQ(){
+ let q=shuffle(questions[current]);
+
+ qText.innerText=(lang=="hi")?q.hi:q.en;
+ qno.innerText=current+1;
+
+ let h="";
+ q.opt.forEach((o,i)=>{
+  h+=`<label>
+  <input type="radio" ${answers[current]==i?"checked":""}
+  onchange="selectAns(${i})">${o}</label>`;
+ });
+
+ opts.innerHTML=h;
+}
+
+// ================= SELECT =================
+function selectAns(i){answers[current]=i;update();}
+function update(){attempt.innerText=answers.filter(a=>a!=null).length;}
+
+// ================= NAV =================
+function next(){if(current<49){current++;loadQ();}}
+function prev(){if(current>0){current--;loadQ();}}
+
+// ================= TIMER =================
+function timer(){
+ let t=1800;
+ clearInterval(timerInterval);
+ timerInterval=setInterval(()=>{
+  let m=Math.floor(t/60),s=t%60;
+  timer.innerText=`${m}:${s<10?"0"+s:s}`;
+  t--;
+  if(t<0){clearInterval(timerInterval);submitQuiz();}
+ },1000);
+}
+
+// ================= RESULT =================
+function submitQuiz(){
+ clearInterval(timerInterval);
+
+ let score=0,att=answers.filter(a=>a!=null).length;
+
+ let h=`<div class="center"><h2>Result</h2><p>${att}/50</p>`;
+
+ questions.forEach((q,i)=>{
+  let u=answers[i];
+
+  if(u===q.ans){score++;stats[q.topic].c++;}
+  else{stats[q.topic].w++;}
+
+  h+=`<div class="card">
+  <p>${(lang=="hi")?q.hi:q.en}</p>
+  <p class="${u===q.ans?"correct":"wrong"}">Your: ${u!=null?q.opt[u]:"NA"}</p>
+  <p class="correct">Correct: ${q.opt[q.ans]}</p>
+  </div>`;
+ });
+
+ localStorage.setItem("stats",JSON.stringify(stats));
+
+ h+=`<h2>${score}/50</h2>
+ <button onclick="location.reload()">Home</button></div>`;
+
+ document.body.innerHTML=h;
+}
+
+</script>
+
+</body>
+</html>
